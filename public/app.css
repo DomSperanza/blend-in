@@ -1,0 +1,159 @@
+:root {
+  --bg: #0e0b1a;
+  --panel: #18142b;
+  --panel-2: #241e3d;
+  --line: #322a52;
+  --text: #ece9f7;
+  --muted: #a39cc2;
+  --accent: #a78bfa;
+  --accent-2: #2dd4bf;
+  --good: #4ade80;
+  --warn: #fbbf24;
+  --bad: #fb7185;
+  --radius: 16px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+body { background: radial-gradient(1200px 500px at 50% -200px, #2a1f55 0%, var(--bg) 70%) fixed; }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+
+header.site {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+header.site a.home { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.1rem; }
+header.site a.home img { width: 28px; height: 28px; }
+header.site .spacer { flex: 1; }
+
+main { max-width: 720px; margin: 0 auto; padding: 20px 14px 64px; }
+h1 { margin: 0 0 6px; font-size: 1.9rem; }
+h2 { margin: 0 0 12px; font-size: 1.1rem; }
+p.lead { margin: 0 0 20px; color: var(--muted); }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+
+.panel { padding: 18px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+
+label.field { display: block; margin-bottom: 12px; }
+label.field span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.85rem; }
+input[type="text"], textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* stops iPhone zooming in on focus */
+}
+input[type="text"]:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+input.code { text-transform: uppercase; letter-spacing: 0.25em; font-weight: 800; }
+
+button {
+  font: inherit;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.secondary { background: var(--panel-2); color: var(--text); }
+button.ghost { background: transparent; color: var(--muted); padding: 6px 10px; }
+button.danger { background: var(--bad); }
+button.big { width: 100%; padding: 15px; font-size: 1.05rem; }
+button:disabled { opacity: 0.45; cursor: default; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.error { min-height: 1.2em; margin: 8px 0 0; color: var(--bad); font-size: 0.9rem; }
+
+.code-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, monospace;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+
+/* word grid: used for topic cards and the card maker preview */
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.grid .word {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  text-align: center;
+  font-size: clamp(0.72rem, 2.9vw, 0.95rem);
+  font-weight: 650;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.grid .word.secret { background: linear-gradient(135deg, var(--accent-2), #0ea5e9); border-color: transparent; color: #04211d; }
+.grid .word.guessed { outline: 3px solid var(--warn); outline-offset: -3px; }
+.grid button.word { color: var(--text); font: inherit; font-weight: 650; }
+.grid button.word:active { transform: scale(0.96); }
+
+/* modal */
+dialog {
+  width: min(96vw, 560px);
+  max-height: 92vh;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+}
+dialog::backdrop { background: rgba(5, 3, 12, 0.7); }
+
+.maker-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
+.maker-grid input[type="text"] { padding: 9px 10px; }
+@media (min-width: 520px) { .maker-grid { grid-template-columns: repeat(4, 1fr); } }
+
+/* minmax(0, 1fr) lets long word lists be cut off with "…" instead of
+   stretching the page wider than a phone screen. */
+.cards-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.card-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.card-item .info { flex: 1; min-width: 0; }
+.card-item button.secondary { background: rgba(167, 139, 250, 0.2); color: var(--text); border: 1px solid var(--accent); padding: 8px 14px; }
+.card-item .topic { font-weight: 700; }
+.card-item .words { color: var(--muted); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 700;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  z-index: 50;
+}
+#toast.show { opacity: 1; }

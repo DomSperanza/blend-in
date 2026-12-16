@@ -1,0 +1,32 @@
+name: blend-in
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - blend-in-data:/data   # saved rooms; games survive redeploys
+    networks:
+      - edge
+    # Traefik (server-infra) routes blend.dvssolutionsllc.com here. No Cloudflare
+    # change is needed: the tunnel already sends every subdomain to Traefik.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=edge
+      - traefik.http.routers.blend.rule=Host(`blend.dvssolutionsllc.com`)
+      - traefik.http.routers.blend.entrypoints=web
+      - traefik.http.routers.blend.service=blend
+      - traefik.http.services.blend.loadbalancer.server.port=3000
+      # Live streams get their own router so the server dashboard can keep
+      # their long connections out of request counts and timings.
+      - traefik.http.routers.blend-live.rule=Host(`blend.dvssolutionsllc.com`) && PathRegexp(`^/api/rooms/[^/]+/events$$`)
+      - traefik.http.routers.blend-live.entrypoints=web
+      - traefik.http.routers.blend-live.service=blend-live
+      - traefik.http.services.blend-live.loadbalancer.server.port=3000
+
+volumes:
+  blend-in-data:
+
+networks:
+  edge:
+    external: true

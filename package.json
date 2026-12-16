@@ -1,0 +1,12 @@
+{
+  "name": "blend-in",
+  "private": true,
+  "description": "Blend In: a party game of secret words and one player who has to bluff.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.mjs",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs"
+  }
+}
