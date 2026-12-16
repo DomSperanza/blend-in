@@ -24,8 +24,10 @@ export const LIMITS = {
   customCards: 30,
 };
 
-const COLORS = ["#a78bfa", "#2dd4bf", "#f472b6", "#fbbf24", "#60a5fa", "#fb7185",
-  "#4ade80", "#f97316", "#c084fc", "#22d3ee", "#facc15", "#94a3b8"];
+// Player colours: Riso ink colours (fluorescent pink, teal, blue, flo-orange,
+// green, yellow, burgundy, aqua, medium blue, bright gold, bright red, black).
+const COLORS = ["#ff48b0", "#00838a", "#0078bf", "#ff7477", "#00a95c", "#ffe800",
+  "#914e72", "#5ec8e5", "#3255a4", "#bb8b41", "#ff665e", "#1d1d1b"];
 
 export class GameError extends Error {
   constructor(status, message) {

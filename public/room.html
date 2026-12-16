@@ -8,71 +8,92 @@
   <link rel="icon" href="/icon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#0e0b1a">
+  <meta name="theme-color" content="#f4efe4">
   <link rel="stylesheet" href="/app.css">
   <style>
-    .status { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.85rem; }
-    .status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
-    .status.live::before { background: var(--good); }
-    .status.offline::before { background: var(--bad); }
+    /* Sits on the ink blobs, so it gets its own paper pill to stay readable. */
+    .status { display: flex; align-items: center; gap: 6px; padding: 4px 9px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper-2); font-size: 0.8rem; font-weight: 800; white-space: nowrap; }
+    .status:empty { display: none; }
+    @media (max-width: 420px) { .status { font-size: 0; gap: 0; padding: 5px; } } /* dot only on small phones */
+    .status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper-2); }
+    .status.live::before { background: var(--teal); }
+    .status.offline::before { background: var(--orange); }
 
     .players { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 7px 12px;
+      padding: 6px 12px;
+      border: 2px solid var(--ink);
       border-radius: 999px;
-      background: var(--panel-2);
-      border: 1px solid var(--line);
-      font-weight: 650;
+      background: #fff;
+      font-weight: 700;
     }
-    .chip .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
-    .chip .score { color: var(--muted); font-variant-numeric: tabular-nums; }
-    .chip.offline { opacity: 0.45; }
-    .chip.turn { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
-    .chip button { padding: 0 2px; background: none; color: var(--muted); font-weight: 800; }
+    .chip .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1.5px solid var(--ink); }
+    .chip .score { font-weight: 800; font-variant-numeric: tabular-nums; padding-left: 6px; border-left: 2px solid var(--ink); }
+    .chip.offline { opacity: 0.4; border-style: dashed; }
+    .chip.turn { background: var(--yellow); }
+    .chip button { padding: 0 2px; border: 0; background: none; box-shadow: none; color: var(--ink); font-weight: 800; }
 
+    /* Role cards: a full-bleed ink panel with a halftone dot screen. */
     .role {
-      padding: 18px;
-      margin-bottom: 14px;
+      position: relative;
+      padding: 22px 18px;
+      margin-bottom: 18px;
+      border: 2px solid var(--ink);
       border-radius: var(--radius);
       text-align: center;
+      overflow: hidden;
+      box-shadow: 5px 5px 0 var(--ink);
     }
-    .role .label { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.8; }
-    .role .big { font-size: clamp(1.6rem, 7vw, 2.3rem); font-weight: 850; margin: 4px 0; }
-    .role.knower { background: linear-gradient(135deg, #0f766e, #155e75); }
-    .role.blender { background: linear-gradient(135deg, #7c3aed, #be185d); }
-    .role .hide { margin-top: 8px; background: rgba(0, 0, 0, 0.25); padding: 6px 12px; font-size: 0.85rem; }
-    .role.hidden-word .big { filter: blur(14px); user-select: none; }
+    .role::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(29, 29, 27, 0.16) 1.3px, transparent 1.6px);
+      background-size: 9px 9px;
+      pointer-events: none;
+    }
+    .role > * { position: relative; }
+    .role .label { font-size: 0.82rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.14em; }
+    .role .big { font-size: clamp(2.2rem, 10vw, 3.2rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; margin: 8px 0; }
+    .role.knower { background: var(--teal); color: #fff; }
+    .role.knower .big { text-shadow: 3px 3px 0 var(--ink); }
+    .role.blender { background: var(--pink); color: var(--ink); }
+    .role.blender .big { text-shadow: 3px 3px 0 var(--yellow); }
+    .role .hide { margin-top: 8px; padding: 6px 12px; font-size: 0.85rem; background: var(--paper-2); box-shadow: 2px 2px 0 var(--ink); }
+    .role.hidden-word .big { filter: blur(16px); user-select: none; }
 
-    .topic { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-    .topic h2 { margin: 0; font-size: 1.3rem; }
+    .topic { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .topic h2 { margin: 0; font-size: 1.45rem; letter-spacing: -0.02em; }
 
     .clues { display: grid; gap: 6px; }
-    .clue { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--panel-2); }
+    .clue { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; }
+    .clue .dot, .vote-list .dot, table.votes .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1.5px solid var(--ink); vertical-align: -1px; }
     .clue .who { font-weight: 700; min-width: 0; }
-    .clue .text { margin-left: auto; font-weight: 800; }
-    .clue.now { outline: 2px solid var(--accent); }
+    .clue .text { margin-left: auto; font-weight: 800; font-size: 1.05rem; background: var(--yellow); padding: 0 6px; }
+    .clue.now { background: var(--yellow); }
     .clue .pending { margin-left: auto; color: var(--muted); font-style: italic; }
 
     .vote-list { display: grid; gap: 8px; }
-    .vote-list button { display: flex; align-items: center; gap: 10px; justify-content: flex-start; background: var(--panel-2); color: var(--text); text-align: left; }
-    .vote-list button.mine { background: linear-gradient(135deg, var(--accent), #8b5cf6); color: white; }
-    .vote-list .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .vote-list button { display: flex; align-items: center; gap: 10px; justify-content: flex-start; background: #fff; text-align: left; }
+    .vote-list button.mine { background: var(--pink); }
+    .vote-list .dot { width: 13px; height: 13px; border-radius: 50%; }
 
     .themes { display: flex; flex-wrap: wrap; gap: 8px; }
-    .theme { padding: 8px 12px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); font-weight: 650; }
-    .theme[aria-pressed="true"] { background: rgba(167, 139, 250, 0.18); color: var(--text); border-color: var(--accent); }
+    .theme { padding: 7px 12px; border-radius: 999px; background: #fff; box-shadow: none; font-weight: 700; }
+    .theme[aria-pressed="true"] { background: var(--teal); color: #fff; }
     .theme:disabled { opacity: 1; cursor: default; }
-    .seg { display: inline-flex; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
-    .seg button { border-radius: 0; background: var(--panel-2); color: var(--muted); padding: 8px 14px; }
-    .seg button[aria-pressed="true"] { background: var(--accent); color: white; }
+    .seg { display: inline-flex; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; }
+    .seg button { border: 0; border-radius: 0; box-shadow: none; background: #fff; padding: 8px 14px; }
+    .seg button + button { border-left: 2px solid var(--ink); }
+    .seg button[aria-pressed="true"] { background: var(--yellow); }
 
     .outcome { text-align: center; }
-    .outcome .big { font-size: 1.6rem; font-weight: 850; margin: 0 0 6px; }
+    .outcome .big { font-size: 1.8rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; margin: 0 0 8px; }
     table.votes { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    table.votes td { padding: 6px 4px; border-top: 1px solid var(--line); }
+    table.votes td { padding: 7px 4px; border-top: 2px solid var(--ink); }
     table.votes td:last-child { text-align: right; color: var(--muted); }
   </style>
 </head>

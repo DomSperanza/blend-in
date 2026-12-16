@@ -204,7 +204,8 @@ function topicCard({ secret = null, guessed = null, clickable = null } = {}) {
   return h("section", { class: "panel" },
     h("div", { class: "topic" }, h("h2", {}, r.topic), h("span", { class: "muted small" }, `Round ${r.number}`)),
     h("div", { class: "grid" }, r.words.map((w, i) => {
-      const cls = `word${i === secret ? " secret" : ""}${i === guessed ? " guessed" : ""}`;
+      const long = w.length >= 9 && !w.includes(" ");
+      const cls = `word${long ? " long" : ""}${i === secret ? " secret" : ""}${i === guessed ? " guessed" : ""}`;
       return clickable
         ? h("button", { class: cls, onclick: () => clickable(i, w) }, w)
         : h("div", { class: cls }, w);
@@ -308,7 +309,7 @@ function reveal() {
   return [
     h("section", { class: "panel outcome" },
       h("p", { class: "big" }, headline),
-      h("p", { class: "muted", style: "margin:0" }, `The word was `, h("strong", { style: "color:var(--accent-2)" }, r.words[r.secretIndex]), `. ${points}.`),
+      h("p", { class: "muted", style: "margin:0" }, `The word was `, h("strong", { style: "background:var(--yellow);padding:0 4px" }, r.words[r.secretIndex]), `. ${points}.`),
       r.guessIndex != null && r.guessIndex !== r.secretIndex ? h("p", { class: "muted small" }, `${nameOf(r.blenderId)} guessed "${r.words[r.guessIndex]}".`) : null),
     topicCard({ secret: r.secretIndex, guessed: r.guessIndex }),
     view.settings.clueMode === "typed" ? cluesPanel() : null,

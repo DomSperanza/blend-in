@@ -1,127 +1,206 @@
+/* Blend In: a risograph-printed party zine.
+ *
+ * Palette: standard Riso ink colours as published by university print labs
+ * (SAIC "Everything Riso", MICA Gradlab): Fluorescent Pink #FF48B0,
+ * Teal #00838A, Yellow #FFE800, Blue #0078BF, Flo-Orange #FF7477, on
+ * off-white paper. Riso ink is translucent, so overlaps multiply together;
+ * the overprint and "misregistered" offsets below imitate that.
+ * Type: Bricolage Grotesque (SIL OFL), self-hosted. */
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("/fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
 :root {
-  --bg: #0e0b1a;
-  --panel: #18142b;
-  --panel-2: #241e3d;
-  --line: #322a52;
-  --text: #ece9f7;
-  --muted: #a39cc2;
-  --accent: #a78bfa;
-  --accent-2: #2dd4bf;
-  --good: #4ade80;
-  --warn: #fbbf24;
-  --bad: #fb7185;
-  --radius: 16px;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color-scheme: dark;
+  --paper: #f4efe4;
+  --paper-2: #fbf8f1;
+  --ink: #1d1d1b;
+  --muted: #6b6558;
+  --line: #1d1d1b;
+  --pink: #ff48b0;
+  --teal: #00838a;
+  --yellow: #ffe800;
+  --blue: #0078bf;
+  --orange: #ff7477;
+  --radius: 18px;
+  font-family: "Bricolage Grotesque", system-ui, sans-serif;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
-body { background: radial-gradient(1200px 500px at 50% -200px, #2a1f55 0%, var(--bg) 70%) fixed; }
-a { color: var(--accent); }
+html, body { margin: 0; min-height: 100%; color: var(--ink); background: var(--paper); }
+body { font-size: 16.5px; }
+/* Paper grain: fine noise printed over everything. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.28  0 0 0 0 0.25  0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+/* Two overprinted ink blobs, the brand's "blend" mark, bleeding off the top
+   corner. Painted as page background (so they can never widen the page on
+   phones) and multiplied together like translucent riso ink. */
+body {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(circle at center, var(--pink) 0 69%, transparent 70%),
+    radial-gradient(circle at center, var(--teal) 0 69%, transparent 70%);
+  background-size: 260px 260px, 260px 260px;
+  background-position: right -120px top -130px, right -40px top -110px;
+  background-repeat: no-repeat;
+  background-blend-mode: multiply;
+}
+a { color: var(--teal); font-weight: 700; text-underline-offset: 3px; }
 [hidden] { display: none !important; }
 
+header.site, main { position: relative; z-index: 1; }
 header.site {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--ink);
 }
-header.site a.home { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.1rem; }
-header.site a.home img { width: 28px; height: 28px; }
+header.site a.home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+header.site a.home { white-space: nowrap; }
+header.site a.home img { width: 30px; height: 30px; }
 header.site .spacer { flex: 1; }
 
-main { max-width: 720px; margin: 0 auto; padding: 20px 14px 64px; }
-h1 { margin: 0 0 6px; font-size: 1.9rem; }
-h2 { margin: 0 0 12px; font-size: 1.1rem; }
-p.lead { margin: 0 0 20px; color: var(--muted); }
-.muted { color: var(--muted); }
-.small { font-size: 0.85rem; }
+main { max-width: 720px; margin: 0 auto; padding: 22px 14px 64px; }
 
-.panel { padding: 18px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+/* Headlines print twice, slightly out of register. */
+h1 {
+  margin: 0 0 8px;
+  font-size: clamp(2.6rem, 11vw, 4rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  text-shadow: 3px 3px 0 var(--pink), -2px -1px 0 rgba(0, 131, 138, 0.55);
+}
+h2 { margin: 0 0 12px; font-size: 1.2rem; font-weight: 800; letter-spacing: -0.01em; }
+p.lead { margin: 0 0 22px; font-size: 1.1rem; color: var(--ink); max-width: 38em; }
+.muted { color: var(--muted); }
+.small { font-size: 0.88rem; }
+
+.panel {
+  padding: 18px;
+  margin-bottom: 18px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  box-shadow: 5px 5px 0 var(--pink);
+}
+.panel:nth-of-type(even) { box-shadow: 5px 5px 0 var(--teal); }
 
 label.field { display: block; margin-bottom: 12px; }
-label.field span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.85rem; }
+label.field span { display: block; margin-bottom: 6px; font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
 input[type="text"], textarea {
   width: 100%;
   padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--text);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
   font: inherit;
   font-size: 16px; /* stops iPhone zooming in on focus */
 }
-input[type="text"]:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
-input.code { text-transform: uppercase; letter-spacing: 0.25em; font-weight: 800; }
+input[type="text"]:focus, textarea:focus { outline: 3px solid var(--yellow); outline-offset: 0; }
+input.code { text-transform: uppercase; letter-spacing: 0.3em; font-weight: 800; }
+input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--teal); }
 
 button {
   font: inherit;
   padding: 11px 18px;
-  border: 0;
+  border: 2px solid var(--ink);
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--accent), #8b5cf6);
-  color: white;
-  font-weight: 700;
+  background: var(--pink);
+  color: var(--ink);
+  font-weight: 800;
+  letter-spacing: 0.01em;
   cursor: pointer;
   touch-action: manipulation;
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.06s, box-shadow 0.06s;
 }
-button.secondary { background: var(--panel-2); color: var(--text); }
-button.ghost { background: transparent; color: var(--muted); padding: 6px 10px; }
-button.danger { background: var(--bad); }
-button.big { width: 100%; padding: 15px; font-size: 1.05rem; }
-button:disabled { opacity: 0.45; cursor: default; }
+button:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
+button.secondary { background: var(--paper-2); }
+button.ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); padding: 6px 10px; text-decoration: underline; text-underline-offset: 3px; }
+button.danger { background: var(--orange); }
+button.big { width: 100%; padding: 15px; font-size: 1.1rem; }
+button:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.error { min-height: 1.2em; margin: 8px 0 0; color: var(--bad); font-size: 0.9rem; }
+.error { min-height: 1.2em; margin: 8px 0 0; color: #c2185b; font-weight: 700; font-size: 0.92rem; }
 
 .code-badge {
   display: inline-block;
-  padding: 4px 12px;
-  border-radius: 10px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  font-family: ui-monospace, monospace;
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--yellow);
+  font-family: ui-monospace, "SF Mono", monospace;
   font-weight: 800;
   letter-spacing: 0.2em;
 }
 
-/* word grid: used for topic cards and the card maker preview */
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+/* Word grid: topic cards and results */
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .grid .word {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 54px;
+  min-height: 56px;
   padding: 6px 4px;
+  border: 2px solid var(--ink);
   border-radius: 10px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
   text-align: center;
-  font-size: clamp(0.72rem, 2.9vw, 0.95rem);
-  font-weight: 650;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
+  font-size: clamp(0.74rem, 2.9vw, 0.98rem);
+  font-weight: 700;
+  line-height: 1.12;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  box-shadow: none;
 }
-.grid .word.secret { background: linear-gradient(135deg, var(--accent-2), #0ea5e9); border-color: transparent; color: #04211d; }
-.grid .word.guessed { outline: 3px solid var(--warn); outline-offset: -3px; }
-.grid button.word { color: var(--text); font: inherit; font-weight: 650; }
+/* Long single words (e.g. "Shinkansen") shrink rather than break mid-word. */
+.grid .word.long { font-size: clamp(0.64rem, 2.45vw, 0.9rem); letter-spacing: -0.01em; }
+.grid .word.secret { background: var(--yellow); }
+.grid .word.guessed { background: var(--orange); }
+.grid button.word { font: inherit; font-weight: 700; }
 .grid button.word:active { transform: scale(0.96); }
 
-/* modal */
+/* Modal */
 dialog {
   width: min(96vw, 560px);
   max-height: 92vh;
   padding: 20px;
-  border: 1px solid var(--line);
+  border: 2px solid var(--ink);
   border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
+  background: var(--paper-2);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 var(--teal);
 }
-dialog::backdrop { background: rgba(5, 3, 12, 0.7); }
+dialog::backdrop { background: rgba(29, 29, 27, 0.45); }
 
 .maker-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
-.maker-grid input[type="text"] { padding: 9px 10px; }
+.maker-grid input[type="text"] { padding: 9px 10px; border-width: 1.5px; }
 @media (min-width: 520px) { .maker-grid { grid-template-columns: repeat(4, 1fr); } }
 
 /* minmax(0, 1fr) lets long word lists be cut off with "…" instead of
@@ -132,13 +211,14 @@ dialog::backdrop { background: rgba(5, 3, 12, 0.7); }
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
+  border: 2px solid var(--ink);
   border-radius: 12px;
-  background: var(--panel-2);
+  background: #fff;
 }
 .card-item .info { flex: 1; min-width: 0; }
-.card-item button.secondary { background: rgba(167, 139, 250, 0.2); color: var(--text); border: 1px solid var(--accent); padding: 8px 14px; }
-.card-item .topic { font-weight: 700; }
-.card-item .words { color: var(--muted); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-item .topic { font-weight: 800; }
+.card-item .words { color: var(--muted); font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-item button.secondary { background: var(--yellow); padding: 7px 14px; }
 
 #toast {
   position: fixed;
@@ -147,13 +227,15 @@ dialog::backdrop { background: rgba(5, 3, 12, 0.7); }
   transform: translateX(-50%);
   max-width: 90vw;
   padding: 10px 16px;
+  border: 2px solid var(--ink);
   border-radius: 12px;
-  background: var(--text);
-  color: var(--bg);
-  font-weight: 700;
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 800;
+  box-shadow: 3px 3px 0 var(--ink);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s;
-  z-index: 50;
+  z-index: 200;
 }
 #toast.show { opacity: 1; }
