@@ -365,7 +365,15 @@ function connect() {
   stream?.close();
   stream = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(token)}`);
   stream.onopen = () => setStatus("live", "Live");
-  stream.onerror = () => setStatus("offline", "Reconnecting…");
+  stream.onerror = () => {
+    if (stream.readyState === EventSource.CLOSED) {
+      // The server turned us away (busy, or too many screens on this network).
+      setStatus("offline", "Busy, retrying…");
+      setTimeout(connect, 10_000);
+    } else {
+      setStatus("offline", "Reconnecting…");
+    }
+  };
   stream.onmessage = (e) => {
     view = JSON.parse(e.data);
     if (view.phase !== lastPhase) {

@@ -4,6 +4,8 @@ services:
   app:
     build: .
     restart: unless-stopped
+    # At most 1 of the server's 16 cores, so this app can't starve the others.
+    cpus: 1.0
     volumes:
       - blend-in-data:/data   # saved rooms; games survive redeploys
     networks:

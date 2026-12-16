@@ -20,6 +20,16 @@ const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, "data");
 const BODY_LIMIT = 8192;
 const ROOMS_PER_IP_PER_HOUR = 30;
 const ROOM_TTL_MS = 7 * 24 * 3_600_000; // forget rooms idle for a week
+
+// Overload protection (override with environment variables if ever needed).
+export const DEFAULT_LIMITS = {
+  // Most rooms kept open at once. When full, the oldest abandoned room (nobody
+  // connected, idle over an hour) makes way, so spam can't lock real players out.
+  maxRooms: Number(process.env.MAX_ROOMS || 2000),
+  maxStreams: Number(process.env.MAX_STREAMS || 3000),             // live connections in total
+  maxStreamsPerIp: Number(process.env.MAX_STREAMS_PER_IP || 40),   // per home/office network
+};
+const ABANDONED_MS = 3_600_000;
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 // ---- storage: rooms live in memory, saved to SQLite so redeploys keep games ----
@@ -37,12 +47,14 @@ export function openStore(file) {
   `);
   const save = db.prepare("INSERT INTO rooms (code, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(code) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at");
   const purge = db.prepare("DELETE FROM rooms WHERE updated_at < ?");
+  const remove = db.prepare("DELETE FROM rooms WHERE code = ?");
   return {
     load(since) {
       return db.prepare("SELECT data FROM rooms WHERE updated_at >= ?").all(since).map((row) => JSON.parse(row.data));
     },
     save(room) { save.run(room.code, JSON.stringify(room), room.updatedAt); },
     purge(before) { return purge.run(before).changes; },
+    remove(code) { remove.run(code); },
     close() { db.close(); },
   };
 }
@@ -103,9 +115,11 @@ function sendFile(res, file) {
 
 // ---- app -----------------------------------------------------------------------------
 
-export function createApp({ store, now = () => Date.now(), rand = Math.random }) {
+export function createApp({ store, now = () => Date.now(), rand = Math.random, limits = DEFAULT_LIMITS }) {
   const rooms = new Map(store.load(now() - ROOM_TTL_MS).map((r) => [r.code, r]));
   const streams = new Map(); // room code -> Map(response -> playerId)
+  const perIp = new Map();   // client IP -> open live connections
+  let streamCount = 0;
   const newId = () => crypto.randomBytes(12).toString("base64url");
 
   const connectedFn = (code) => (playerId) => {
@@ -145,6 +159,20 @@ export function createApp({ store, now = () => Date.now(), rand = Math.random })
     created.set(ip, recent);
   }
 
+  // Makes space for a new room by clearing the oldest abandoned one.
+  function makeRoomSpace() {
+    if (rooms.size < limits.maxRooms) return;
+    const cutoff = now() - ABANDONED_MS;
+    let oldest = null;
+    for (const room of rooms.values()) {
+      if (streams.has(room.code) || room.updatedAt >= cutoff) continue;
+      if (!oldest || room.updatedAt < oldest.updatedAt) oldest = room;
+    }
+    if (!oldest) throw new HttpError(503, "Blend In is very busy right now. Please try again in a few minutes.");
+    rooms.delete(oldest.code);
+    store.remove(oldest.code);
+  }
+
   function newCode() {
     for (;;) {
       const code = [...crypto.randomBytes(5)].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
@@ -172,6 +200,7 @@ export function createApp({ store, now = () => Date.now(), rand = Math.random })
     if (parts.length === 2 && parts[1] === "rooms" && method === "POST") {
       const body = await readBody(req);
       checkCreateRate(ip);
+      makeRoomSpace();
       const { room, player } = createRoom({ code: newCode(), hostName: body.name, now: now(), newId });
       rooms.set(room.code, room);
       store.save(room);
@@ -198,6 +227,10 @@ export function createApp({ store, now = () => Date.now(), rand = Math.random })
 
     if (parts.length === 4 && parts[3] === "events" && method === "GET") {
       const player = byToken(room, url.searchParams.get("token"));
+      if (streamCount >= limits.maxStreams) throw new HttpError(503, "Blend In is very busy right now. Retrying shortly.");
+      if ((perIp.get(ip) || 0) >= limits.maxStreamsPerIp) throw new HttpError(429, "Too many game screens open on your network. Close some tabs.");
+      streamCount += 1;
+      perIp.set(ip, (perIp.get(ip) || 0) + 1);
       res.writeHead(200, {
         ...SECURITY_HEADERS,
         "Content-Type": "text/event-stream; charset=utf-8",
@@ -210,6 +243,10 @@ export function createApp({ store, now = () => Date.now(), rand = Math.random })
       streams.get(room.code).set(res, player.id);
       push(room); // everyone sees this player come online; this player gets their view
       req.on("close", () => {
+        streamCount -= 1;
+        const left = (perIp.get(ip) || 1) - 1;
+        if (left) perIp.set(ip, left);
+        else perIp.delete(ip);
         const set = streams.get(room.code);
         set?.delete(res);
         if (set && !set.size) streams.delete(room.code);
@@ -233,7 +270,7 @@ export function createApp({ store, now = () => Date.now(), rand = Math.random })
     const url = new URL(req.url, "http://localhost");
     const ip = String(req.headers["cf-connecting-ip"] || req.socket.remoteAddress || "");
     try {
-      if (url.pathname === "/healthz") return sendJson(res, 200, { ok: true, rooms: rooms.size });
+      if (url.pathname === "/healthz") return sendJson(res, 200, { ok: true, rooms: rooms.size, streams: streamCount });
       if (url.pathname.startsWith("/api/")) return await api(req, res, url, ip);
       if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Method not allowed");
       if (url.pathname === "/") return sendFile(res, path.join(PUBLIC_DIR, "index.html"));
