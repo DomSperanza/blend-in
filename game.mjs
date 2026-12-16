@@ -1,14 +1,20 @@
 // Blend In game rules, with no I/O. The server owns rooms; this module creates
 // them, applies player actions, and builds each player's private view.
 //
-// A round: everyone sees a topic card. Everyone except the Blender also sees
-// the secret word. Players give one clue each, then vote for who they think
-// the Blender is. If the Blender is caught, they get one guess at the word.
+// A round: everyone sees a topic card. Everyone except the Imposter also sees
+// the secret word. Two ways to play:
+//
+//   typed: players type one clue each in turn, then vote in the app. If the
+//          Imposter is caught, they get one guess at the word.
+//   live:  for playing in person. Everyone checks their word privately and
+//          taps "got it"; once all have, the app announces who goes first and
+//          the rest happens out loud. The host reveals the Imposter at the end
+//          and can record who won.
 //
 // Scoring:
-//   Blender not caught (or a tied vote)  -> Blender +2
-//   Caught, but guesses the word         -> Blender +1
-//   Caught and guesses wrong             -> everyone else +1
+//   Imposter not caught (or a tied vote)  -> Imposter +2
+//   Caught, but guesses the word          -> Imposter +1
+//   Caught and guesses wrong              -> everyone else +1
 
 import { CARDS, THEME_BY_ID } from "./cards.mjs";
 
@@ -65,7 +71,7 @@ export function createRoom({ code, hostName, now, newId }) {
     settings: { themes: [...THEME_BY_ID.keys()], useCustom: true, clueMode: "typed" },
     customCards: [],
     recentCards: [],
-    lastBlenderId: null,
+    lastImposterId: null,
     roundsPlayed: 0,
     round: null,
   };
@@ -164,23 +170,27 @@ function startRound(room, { rand, now, cardKey }) {
   const participants = room.players.map((p) => p.id);
   if (participants.length < LIMITS.minPlayers) fail(400, `Need at least ${LIMITS.minPlayers} players to start`);
   const card = pickCard(room, rand, cardKey);
-  // Don't make the same person the Blender twice in a row.
-  const candidates = participants.filter((id) => id !== room.lastBlenderId);
-  const blenderId = candidates[Math.floor(rand() * candidates.length)];
-  room.lastBlenderId = blenderId;
+  // Don't make the same person the Imposter twice in a row.
+  const candidates = participants.filter((id) => id !== room.lastImposterId);
+  const imposterId = candidates[Math.floor(rand() * candidates.length)];
+  room.lastImposterId = imposterId;
+  const mode = room.settings.clueMode === "live" ? "live" : "typed";
   room.round = {
+    mode,
     number: room.roundsPlayed + 1,
     cardKey: card.key,
     topic: card.topic,
     words: card.words,
     secretIndex: Math.floor(rand() * card.words.length),
-    blenderId,
+    imposterId,
     participants,
     order: shuffle(participants, rand),
     turn: 0,
     clues: {},
     votes: {},
-    phase: "clues",
+    acks: {},        // who has checked their secret word
+    talking: false,  // live mode: first player announced
+    phase: mode === "live" ? "live" : "clues",
     accusedId: null,
     guessIndex: null,
     outcome: null,
@@ -200,7 +210,7 @@ function finishVoting(room) {
   const top = Math.max(0, ...Object.values(tally));
   const leaders = Object.keys(tally).filter((id) => tally[id] === top);
   r.accusedId = top > 0 && leaders.length === 1 ? leaders[0] : null; // a tie accuses nobody
-  if (r.accusedId === r.blenderId) {
+  if (r.accusedId === r.imposterId) {
     r.phase = "guess";
   } else {
     r.outcome = r.accusedId ? "wrong-person" : "tie";
@@ -208,19 +218,25 @@ function finishVoting(room) {
   }
 }
 
-function score(room) {
+function awardPoints(room) {
   const r = room.round;
-  const blender = room.players.find((p) => p.id === r.blenderId);
-  if (r.outcome === "wrong-person" || r.outcome === "tie") {
-    if (blender) blender.score += 2;
+  const imposter = room.players.find((p) => p.id === r.imposterId);
+  if (r.outcome === "wrong-person" || r.outcome === "tie" || r.outcome === "escaped") {
+    if (imposter) imposter.score += 2;
   } else if (r.outcome === "caught-guessed") {
-    if (blender) blender.score += 1;
+    if (imposter) imposter.score += 1;
   } else if (r.outcome === "caught") {
-    for (const p of room.players) if (p.id !== r.blenderId) p.score += 1;
+    for (const p of room.players) if (p.id !== r.imposterId) p.score += 1;
   }
-  r.phase = "reveal";
+}
+
+function score(room) {
+  awardPoints(room);
+  room.round.phase = "reveal";
   room.roundsPlayed += 1;
 }
+
+const LIVE_OUTCOMES = ["caught", "caught-guessed", "escaped"];
 
 // ---- actions -------------------------------------------------------------------------
 
@@ -240,7 +256,7 @@ export function applyAction(room, playerId, action, { rand = Math.random, now = 
       const s = { ...room.settings };
       if (Array.isArray(action.themes)) s.themes = action.themes.filter((id) => THEME_BY_ID.has(id));
       if (typeof action.useCustom === "boolean") s.useCustom = action.useCustom;
-      if (action.clueMode === "typed" || action.clueMode === "spoken") s.clueMode = action.clueMode;
+      if (action.clueMode === "typed" || action.clueMode === "live") s.clueMode = action.clueMode;
       room.settings = s;
       break;
     }
@@ -267,16 +283,39 @@ export function applyAction(room, playerId, action, { rand = Math.random, now = 
     }
     case "clue": {
       if (r?.phase !== "clues") fail(409, "It's not time for clues");
-      if (room.settings.clueMode !== "typed") fail(409, "Clues are spoken out loud this game");
+      if (r.mode === "live") fail(409, "This is a live round: say your clue out loud");
       if (r.order[r.turn] !== playerId) fail(409, "It's not your turn");
       r.clues[playerId] = clean(action.text, LIMITS.clue, "Your clue");
       advanceTurn(r);
       break;
     }
-    case "done": { // spoken mode: the speaker is finished
-      if (r?.phase !== "clues") fail(409, "It's not time for clues");
-      if (r.order[r.turn] !== playerId && !isHost) fail(409, "It's not your turn");
-      advanceTurn(r);
+    case "ack": { // "I've seen my word" (both modes)
+      if (!r || r.phase === "reveal") fail(409, "No round in progress");
+      r.acks[playerId] = true;
+      if (r.mode === "live" && r.participants.every((id) => r.acks[id])) r.talking = true;
+      break;
+    }
+    case "startTalking": { // live: host announces the first player without waiting
+      needHost();
+      if (r?.phase !== "live") fail(409, "Not a live round");
+      r.talking = true;
+      break;
+    }
+    case "reveal": { // live: host reveals the Imposter and the word
+      needHost();
+      if (r?.phase !== "live") fail(409, "Not a live round");
+      r.talking = true;
+      r.phase = "reveal";
+      room.roundsPlayed += 1;
+      break;
+    }
+    case "scoreLive": { // live: host records who won (optional, once)
+      needHost();
+      if (r?.phase !== "reveal" || r.mode !== "live") fail(409, "Nothing to score");
+      if (r.outcome) fail(409, "This round has already been scored");
+      if (!LIVE_OUTCOMES.includes(action.outcome)) fail(400, "Pick who won");
+      r.outcome = action.outcome;
+      awardPoints(room);
       break;
     }
     case "skip": { // host moves past someone who's away
@@ -303,7 +342,7 @@ export function applyAction(room, playerId, action, { rand = Math.random, now = 
     }
     case "guess": {
       if (r?.phase !== "guess") fail(409, "It's not time to guess");
-      if (playerId !== r.blenderId) fail(403, "Only the Blender guesses");
+      if (playerId !== r.imposterId) fail(403, "Only the Imposter guesses");
       const i = Number(action.index);
       if (!Number.isInteger(i) || i < 0 || i >= r.words.length) fail(400, "Pick a word from the card");
       r.guessIndex = i;
@@ -355,26 +394,32 @@ export function viewFor(room, playerId, { isConnected }) {
   };
   if (!r) return view;
 
-  const isBlender = r.blenderId === playerId;
+  const isImposter = r.imposterId === playerId;
   const revealed = r.phase === "reveal";
+  const live = r.mode === "live";
   view.round = {
+    mode: r.mode || "typed",
     number: r.number,
     topic: r.topic,
     words: r.words,
     participants: r.participants,
     order: r.order,
     turnPlayerId: r.phase === "clues" ? r.order[r.turn] : null,
+    ackedIds: Object.keys(r.acks || {}),
+    // Live: who starts, announced once everyone has checked their word.
+    firstPlayerId: live && (r.talking || revealed) ? r.order[0] : null,
     clues: r.order.filter((id) => id in r.clues).map((id) => ({ playerId: id, text: r.clues[id] })),
     votedIds: Object.keys(r.votes),
     yourVote: r.votes[playerId] ?? null,
     you: {
-      isBlender,
-      // The Blender only sees the word at the reveal. (New players can't join
-      // mid-round, so a Blender can't peek from a second phone either.)
-      secretWord: revealed || !isBlender ? r.words[r.secretIndex] : null,
+      acked: Boolean(r.acks?.[playerId]),
+      isImposter,
+      // The Imposter only sees the word at the reveal. (New players can't join
+      // mid-round, so an Imposter can't peek from a second phone either.)
+      secretWord: revealed || !isImposter ? r.words[r.secretIndex] : null,
     },
     accusedId: r.phase === "guess" || revealed ? r.accusedId : null,
-    blenderId: r.phase === "guess" || revealed ? r.blenderId : null,
+    imposterId: r.phase === "guess" || revealed ? r.imposterId : null,
   };
   if (revealed) {
     view.round.votes = r.votes;

@@ -39,9 +39,9 @@ test("new players can't join mid-round, but can between rounds", () => {
   assert.throws(() => addPlayer(room, "Late", { now: 3, newId, isConnected: allOnline }), /round is in progress/);
   assert.equal(addPlayer(room, "Alex", { now: 3, newId, isConnected: () => false }).isNew, false, "existing players can rejoin");
   playClues(room, players, act);
-  const blender = room.round.blenderId;
+  const imposter = room.round.imposterId;
   for (const p of players) act(p, { type: "vote", targetId: p.id === players[0].id ? players[1].id : players[0].id });
-  if (room.round.phase === "guess") act(players.find((p) => p.id === blender), { type: "guess", index: 0 });
+  if (room.round.phase === "guess") act(players.find((p) => p.id === imposter), { type: "guess", index: 0 });
   assert.equal(room.round.phase, "reveal");
   assert.equal(addPlayer(room, "Late", { now: 4, newId, isConnected: allOnline }).isNew, true);
 });
@@ -64,7 +64,7 @@ test("only the host starts rounds and changes settings; another player takes ove
   assert.equal(room.round.phase, "clues");
 });
 
-test("privacy: the Blender never sees the word; nobody sees who the Blender is until it matters", () => {
+test("privacy: the Imposter never sees the word; nobody sees who the Imposter is until it matters", () => {
   const { room, host, players, act } = setup();
   act(host, { type: "start" });
   const r = room.round;
@@ -72,14 +72,14 @@ test("privacy: the Blender never sees the word; nobody sees who the Blender is u
   for (const p of players) {
     const v = viewFor(room, p.id, { isConnected: allOnline });
     const json = JSON.stringify(v);
-    assert.equal(v.round.blenderId, null, "Blender identity hidden during clues");
+    assert.equal(v.round.imposterId, null, "Imposter identity hidden during clues");
     assert.equal(v.round.secretIndex, undefined);
     assert.ok(!json.includes('"token"'), "no player's secret token is ever sent");
-    if (p.id === r.blenderId) {
-      assert.equal(v.round.you.isBlender, true);
+    if (p.id === r.imposterId) {
+      assert.equal(v.round.you.isImposter, true);
       assert.equal(v.round.you.secretWord, null);
     } else {
-      assert.equal(v.round.you.isBlender, false);
+      assert.equal(v.round.you.isImposter, false);
       assert.equal(v.round.you.secretWord, word);
     }
   }
@@ -107,13 +107,13 @@ test("first player is random: different seeds give different starters", () => {
   assert.ok(starters.size >= 3, `only ${starters.size} different first players in 20 rounds`);
 });
 
-test("the Blender is never the same person twice in a row", () => {
+test("the Imposter is never the same person twice in a row", () => {
   const { room, host, players, act } = setup(undefined, seeded(7));
   let last = null;
   for (let i = 0; i < 15; i++) {
     act(host, { type: "start" });
-    assert.notEqual(room.round.blenderId, last);
-    last = room.round.blenderId;
+    assert.notEqual(room.round.imposterId, last);
+    last = room.round.imposterId;
     act(host, { type: "lobby" });
   }
 });
@@ -123,57 +123,57 @@ function roundTo(phaseVotes, { guessRight } = {}) {
   const { room, host, players, act } = ctx;
   act(host, { type: "start" });
   playClues(room, players, act);
-  const blender = players.find((p) => p.id === room.round.blenderId);
-  const others = players.filter((p) => p !== blender);
-  phaseVotes({ room, players, blender, others, act });
+  const imposter = players.find((p) => p.id === room.round.imposterId);
+  const others = players.filter((p) => p !== imposter);
+  phaseVotes({ room, players, imposter, others, act });
   if (room.round.phase === "guess") {
     const r = room.round;
-    act(blender, { type: "guess", index: guessRight ? r.secretIndex : (r.secretIndex + 1) % r.words.length });
+    act(imposter, { type: "guess", index: guessRight ? r.secretIndex : (r.secretIndex + 1) % r.words.length });
   }
-  return { ...ctx, blender, others };
+  return { ...ctx, imposter, others };
 }
 
 test("scoring: caught and wrong guess -> everyone else +1", () => {
-  const { room, blender, others } = roundTo(({ blender, others, act }) => {
-    for (const p of others) act(p, { type: "vote", targetId: blender.id });
-    act(blender, { type: "vote", targetId: others[0].id });
+  const { room, imposter, others } = roundTo(({ imposter, others, act }) => {
+    for (const p of others) act(p, { type: "vote", targetId: imposter.id });
+    act(imposter, { type: "vote", targetId: others[0].id });
   });
   assert.equal(room.round.outcome, "caught");
-  assert.equal(blender.score, 0);
+  assert.equal(imposter.score, 0);
   for (const p of others) assert.equal(p.score, 1);
 });
 
-test("scoring: caught but guesses the word -> Blender +1", () => {
-  const { room, blender, others } = roundTo(({ blender, others, act }) => {
-    for (const p of others) act(p, { type: "vote", targetId: blender.id });
-    act(blender, { type: "vote", targetId: others[0].id });
+test("scoring: caught but guesses the word -> Imposter +1", () => {
+  const { room, imposter, others } = roundTo(({ imposter, others, act }) => {
+    for (const p of others) act(p, { type: "vote", targetId: imposter.id });
+    act(imposter, { type: "vote", targetId: others[0].id });
   }, { guessRight: true });
   assert.equal(room.round.outcome, "caught-guessed");
-  assert.equal(blender.score, 1);
+  assert.equal(imposter.score, 1);
   for (const p of others) assert.equal(p.score, 0);
 });
 
-test("scoring: wrong person accused -> Blender +2, no guess needed", () => {
-  const { room, blender, others } = roundTo(({ blender, others, act }) => {
-    for (const p of [blender, ...others.slice(1)]) act(p, { type: "vote", targetId: others[0].id });
+test("scoring: wrong person accused -> Imposter +2, no guess needed", () => {
+  const { room, imposter, others } = roundTo(({ imposter, others, act }) => {
+    for (const p of [imposter, ...others.slice(1)]) act(p, { type: "vote", targetId: others[0].id });
     act(others[0], { type: "vote", targetId: others[1].id });
   });
   assert.equal(room.round.outcome, "wrong-person");
   assert.equal(room.round.guessIndex, null);
-  assert.equal(blender.score, 2);
+  assert.equal(imposter.score, 2);
 });
 
-test("scoring: a tied vote lets the Blender escape (+2)", () => {
+test("scoring: a tied vote lets the Imposter escape (+2)", () => {
   const { room, host, players, act } = setup(undefined, seeded(11));
   act(host, { type: "start" });
   playClues(room, players, act);
-  const blender = players.find((p) => p.id === room.round.blenderId);
-  const others = players.filter((p) => p !== blender);
-  act(others[0], { type: "vote", targetId: blender.id });
-  act(blender, { type: "vote", targetId: others[0].id });
+  const imposter = players.find((p) => p.id === room.round.imposterId);
+  const others = players.filter((p) => p !== imposter);
+  act(others[0], { type: "vote", targetId: imposter.id });
+  act(imposter, { type: "vote", targetId: others[0].id });
   act(host, { type: "endVoting" });
   assert.equal(room.round.outcome, "tie");
-  assert.equal(blender.score, 2);
+  assert.equal(imposter.score, 2);
 });
 
 test("voting rules: no self-votes, can change your vote, reveal shows all votes", () => {
@@ -189,35 +189,86 @@ test("voting rules: no self-votes, can change your vote, reveal shows all votes"
   assert.deepEqual(v.round.votedIds, [players[0].id]);
 });
 
-test("only the Blender guesses, and only in the guess phase", () => {
-  const { room, blender, others, act } = (() => {
+test("only the Imposter guesses, and only in the guess phase", () => {
+  const { room, imposter, others, act } = (() => {
     const ctx = setup(undefined, seeded(5));
     ctx.act(ctx.host, { type: "start" });
     playClues(ctx.room, ctx.players, ctx.act);
-    const blender = ctx.players.find((p) => p.id === ctx.room.round.blenderId);
-    const others = ctx.players.filter((p) => p !== blender);
-    return { ...ctx, blender, others };
+    const imposter = ctx.players.find((p) => p.id === ctx.room.round.imposterId);
+    const others = ctx.players.filter((p) => p !== imposter);
+    return { ...ctx, imposter, others };
   })();
-  assert.throws(() => act(blender, { type: "guess", index: 0 }), /not time to guess/);
-  for (const p of others) act(p, { type: "vote", targetId: blender.id });
-  act(blender, { type: "vote", targetId: others[0].id });
+  assert.throws(() => act(imposter, { type: "guess", index: 0 }), /not time to guess/);
+  for (const p of others) act(p, { type: "vote", targetId: imposter.id });
+  act(imposter, { type: "vote", targetId: others[0].id });
   assert.equal(room.round.phase, "guess");
   const gv = viewFor(room, others[0].id, { isConnected: allOnline });
-  assert.equal(gv.round.blenderId, blender.id, "once caught, everyone sees who it is");
-  assert.equal(viewFor(room, blender.id, { isConnected: allOnline }).round.you.secretWord, null, "still no word for the Blender");
-  assert.throws(() => act(others[0], { type: "guess", index: 0 }), /Only the Blender/);
+  assert.equal(gv.round.imposterId, imposter.id, "once caught, everyone sees who it is");
+  assert.equal(viewFor(room, imposter.id, { isConnected: allOnline }).round.you.secretWord, null, "still no word for the Imposter");
+  assert.throws(() => act(others[0], { type: "guess", index: 0 }), /Only the Imposter/);
 });
 
-test("spoken mode: players tap done instead of typing; host can skip", () => {
+test("live mode: everyone checks their word, then the first player is announced", () => {
   const { room, host, players, act } = setup();
-  act(host, { type: "settings", clueMode: "spoken" });
+  act(host, { type: "settings", clueMode: "live" });
   act(host, { type: "start" });
-  const first = players.find((p) => p.id === room.round.order[0]);
-  assert.throws(() => act(first, { type: "clue", text: "x" }), /spoken/);
-  act(first, { type: "done" });
-  assert.equal(room.round.turn, 1);
+  assert.equal(room.round.phase, "live");
+  const view = (p) => viewFor(room, p.id, { isConnected: allOnline });
+  assert.equal(view(players[1]).round.firstPlayerId, null, "nobody is announced until everyone has checked");
+  for (const p of players.slice(0, 3)) act(p, { type: "ack" });
+  assert.equal(view(players[0]).round.firstPlayerId, null);
+  assert.deepEqual(view(players[0]).round.ackedIds.length, 3);
+  act(players[3], { type: "ack" });
+  const first = view(players[2]).round.firstPlayerId;
+  assert.equal(first, room.round.order[0], "the shuffled order decides who starts");
+  assert.ok(players.every((p) => view(p).round.firstPlayerId === first), "every phone shows the same first player");
+  assert.throws(() => act(players[1], { type: "clue", text: "x" }), /not time for clues|live round/);
+});
+
+test("live mode: host can start without waiting, then reveal and score", () => {
+  const { room, host, players, act } = setup();
+  act(host, { type: "settings", clueMode: "live" });
+  act(host, { type: "start" });
+  assert.throws(() => act(players[1], { type: "startTalking" }), /Only the host/);
+  act(host, { type: "startTalking" });
+  assert.ok(viewFor(room, players[1].id, { isConnected: allOnline }).round.firstPlayerId);
+  const imposter = players.find((p) => p.id === room.round.imposterId);
+  const before = viewFor(room, players[1].id, { isConnected: allOnline }).round;
+  assert.equal(before.imposterId, null, "the Imposter stays secret until the reveal");
+  assert.throws(() => act(players[1], { type: "reveal" }), /Only the host/);
+  act(host, { type: "reveal" });
+  const after = viewFor(room, players[1].id, { isConnected: allOnline }).round;
+  assert.equal(after.imposterId, imposter.id);
+  assert.equal(after.outcome, null, "scoring is optional");
+  assert.equal(room.roundsPlayed, 1);
+  act(host, { type: "scoreLive", outcome: "escaped" });
+  assert.equal(imposter.score, 2);
+  assert.throws(() => act(host, { type: "scoreLive", outcome: "caught" }), /already been scored/);
+  // A new round can start straight from the reveal.
+  act(host, { type: "start" });
+  assert.equal(room.round.phase, "live");
+});
+
+test("live mode scoring: caught -> everyone else +1; caught but guessed -> Imposter +1", () => {
+  for (const [outcome, check] of [
+    ["caught", (imp, others) => imp.score === 0 && others.every((p) => p.score === 1)],
+    ["caught-guessed", (imp, others) => imp.score === 1 && others.every((p) => p.score === 0)],
+  ]) {
+    const { room, host, players, act } = setup();
+    act(host, { type: "settings", clueMode: "live" });
+    act(host, { type: "start" });
+    act(host, { type: "reveal" });
+    act(host, { type: "scoreLive", outcome });
+    const imp = players.find((p) => p.id === room.round.imposterId);
+    assert.ok(check(imp, players.filter((p) => p !== imp)), outcome);
+  }
+});
+
+test("typed mode: the host can skip a player's turn", () => {
+  const { room, host, act } = setup();
+  act(host, { type: "start" });
   act(host, { type: "skip" });
-  assert.equal(room.round.turn, 2);
+  assert.equal(room.round.turn, 1);
 });
 
 test("host can start with a specific card, including a custom one", () => {

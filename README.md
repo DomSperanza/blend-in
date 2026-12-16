@@ -1,9 +1,9 @@
 # Blend In
 
 A party game for 3–12 players, each on their own phone. Everyone sees a topic
-card of 16 words, and everyone except one player (the **Blender**) also sees the
+card of 16 words, and everyone except one player (the **Imposter**) also sees the
 secret word. Players take turns giving one clue each, then vote on who they
-think the Blender is. A caught Blender gets one guess at the word.
+think the Imposter is. A caught Imposter gets one guess at the word.
 
 Live at **https://blend.dvssolutionsllc.com**.
 
@@ -11,15 +11,26 @@ Live at **https://blend.dvssolutionsllc.com**.
 
 1. One person taps **Start a room** and shares the 5-letter code (or the Invite link).
 2. Everyone joins on their own phone. New players can join between rounds.
-3. The host turns card themes on or off, then either starts with a random card
-   or picks a specific one. The secret word and the Blender are chosen at
-   random, and the turn order is shuffled every round.
-4. Clues are typed into the app (good for video calls) or said out loud
-   (the app just tracks turns).
-5. Everyone votes. If the Blender gets the most votes, they guess the word.
+3. The host turns card themes on or off, then starts with a random card or picks
+   one. The secret word and the Imposter are chosen at random, and the turn
+   order is shuffled every round.
+4. Every phone starts on a cover screen. Each player taps **Show my word**,
+   sees the word (or "you're the Imposter"), and taps **Got it, hide it**.
+5. Then it depends on the mode:
+   - **Live** (in person): once everyone has checked, every phone shows who
+     goes first. Clues, discussion and accusations happen out loud. The host
+     taps **Reveal the Imposter** at the end, and can record who won for scores.
+   - **Typed** (e.g. video calls): players type one clue each in turn, vote in
+     the app, and a caught Imposter guesses the word.
 
-**Scoring:** Blender escapes (or the vote ties): Blender +2. Caught but guesses
-the word: Blender +1. Caught and guesses wrong: everyone else +1.
+**Secrecy:** the main screen is the same 16 words on every phone, with nothing
+highlighted and no role shown, so nobody can tell who the Imposter is by glancing
+at a screen. **Peek at my word** shows it for 3 seconds with a countdown, then
+hides it. Leaving the app (or locking the phone) hides it at once, so it never
+appears in the app switcher.
+
+**Scoring:** Imposter escapes (or the vote ties): Imposter +2. Caught but
+guesses the word: Imposter +1. Caught and guesses wrong: everyone else +1.
 
 **Custom cards:** anyone can make a card (a topic plus 8–16 words) from the
 home page or the lobby. Cards are saved on that phone and can be added to any
@@ -30,8 +41,8 @@ room.
 - [cards.mjs](cards.mjs): the built-in topic cards (9 themes, 36 cards, all
   original content).
 - [game.mjs](game.mjs): the rules, with no I/O: phases, turns, votes, scoring,
-  and **each player's private view**. The Blender's view never contains the
-  secret word, and nobody sees who the Blender is until the vote.
+  and **each player's private view**. The Imposter's view never contains the
+  secret word, and nobody sees who the Imposter is until the vote.
 - [server.mjs](server.mjs): Node 22 with no dependencies. Each phone holds its
   own Server-Sent Events stream and receives only its own view. Rooms are kept
   in memory and saved to SQLite (`node:sqlite`), so games survive redeploys.

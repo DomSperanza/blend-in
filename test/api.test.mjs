@@ -4,7 +4,7 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { openStore, createApp } from "../server.mjs";
+import { openStore, createApp, upgradeRoom } from "../server.mjs";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "blend-in-test-"));
 const dbFile = path.join(dir, "test.db");
@@ -105,7 +105,7 @@ test("a connected player's name can't be taken from another phone", async () => 
   assert.equal(rejoin.data.playerId, players[1].playerId, "once Alex is offline, the name rejoins as Alex");
 });
 
-test("each live stream is private: only non-Blenders receive the word", async () => {
+test("each live stream is private: only non-Imposters receive the word", async () => {
   const { code, players } = await roomWith(["Dom", "Alex", "Sam", "Jo"]);
   const streams = players.map((p) => listen(code, p.token));
   await settle();
@@ -114,14 +114,14 @@ test("each live stream is private: only non-Blenders receive the word", async ()
   assert.equal((await call("POST", `/api/rooms/${code}/actions`, { token: players[0].token, type: "start" })).status, 200);
   await settle();
   const views = streams.map((s) => s.last());
-  const blenders = views.filter((v) => v.round.you.isBlender);
-  assert.equal(blenders.length, 1, "exactly one Blender");
-  const word = views.find((v) => !v.round.you.isBlender).round.you.secretWord;
+  const imposters = views.filter((v) => v.round.you.isImposter);
+  assert.equal(imposters.length, 1, "exactly one Imposter");
+  const word = views.find((v) => !v.round.you.isImposter).round.you.secretWord;
   for (const v of views) {
     const raw = JSON.stringify(v);
-    assert.equal(v.round.blenderId, null);
+    assert.equal(v.round.imposterId, null);
     assert.ok(!raw.includes('"token"'), "tokens never leak");
-    if (v.round.you.isBlender) assert.equal(v.round.you.secretWord, null);
+    if (v.round.you.isImposter) assert.equal(v.round.you.secretWord, null);
     else assert.equal(v.round.you.secretWord, word);
   }
   await Promise.all(streams.map((s) => s.close()));
@@ -166,4 +166,18 @@ test("pages and static files are served; paths outside public/ are not", async (
   assert.equal((await fetch(base + "/%2e%2e/game.mjs")).status, 404);
   assert.equal((await fetch(base + "/%E0%A4%A")).status, 404);
   assert.equal((await fetch(base + "/healthz")).status, 200);
+});
+
+test("rooms saved before the rename (Blender, spoken) still load", () => {
+  const old = {
+    code: "OLDIE", lastBlenderId: "p1", settings: { themes: [], useCustom: true, clueMode: "spoken" },
+    round: { blenderId: "p1", phase: "clues", acks: undefined },
+  };
+  const r = upgradeRoom(old);
+  assert.equal(r.lastImposterId, "p1");
+  assert.equal(r.round.imposterId, "p1");
+  assert.ok(!("blenderId" in r.round) && !("lastBlenderId" in r));
+  assert.equal(r.settings.clueMode, "live");
+  assert.equal(r.round.mode, "typed", "a round already in progress keeps playing as typed");
+  assert.deepEqual(r.round.acks, {});
 });

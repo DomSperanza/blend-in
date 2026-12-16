@@ -115,10 +115,29 @@ function sendFile(res, file) {
   });
 }
 
+// Rooms saved by older versions: the hidden player used to be "the Blender",
+// and Live mode used to be called "spoken".
+export function upgradeRoom(room) {
+  if ("lastBlenderId" in room) {
+    room.lastImposterId = room.lastBlenderId;
+    delete room.lastBlenderId;
+  }
+  if (room.round && "blenderId" in room.round) {
+    room.round.imposterId = room.round.blenderId;
+    delete room.round.blenderId;
+  }
+  if (room.settings?.clueMode === "spoken") room.settings.clueMode = "live";
+  if (room.round) {
+    room.round.mode ??= "typed";
+    room.round.acks ??= {};
+  }
+  return room;
+}
+
 // ---- app -----------------------------------------------------------------------------
 
 export function createApp({ store, now = () => Date.now(), rand = Math.random, limits = DEFAULT_LIMITS }) {
-  const rooms = new Map(store.load(now() - ROOM_TTL_MS).map((r) => [r.code, r]));
+  const rooms = new Map(store.load(now() - ROOM_TTL_MS).map((r) => [r.code, upgradeRoom(r)]));
   const streams = new Map(); // room code -> Map(response -> playerId)
   const perIp = new Map();   // client IP -> open live connections
   let streamCount = 0;

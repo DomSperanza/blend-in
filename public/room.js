@@ -7,7 +7,6 @@ let token = myRooms()[code]?.token || null;
 let view = null;
 let themes = [];
 let stream = null;
-let hideWord = false; // "hide my word" toggle, for when someone's looking over your shoulder
 
 // Tiny element builder: everything players type goes in as text, never HTML.
 function h(tag, props = {}, ...children) {
@@ -133,8 +132,11 @@ function lobby() {
           onclick: () => act("settings", { useCustom: !s.useCustom }),
         }, `✍️ Custom cards (${view.customCards.length})`)),
       h("div", { class: "row", style: "margin-top:14px" },
-        h("span", { class: "muted small" }, "Clues are"),
-        h("div", { class: "seg" }, seg("typed", "Typed"), seg("spoken", "Said out loud")))),
+        h("span", { class: "muted small" }, "Play"),
+        h("div", { class: "seg" }, seg("typed", "Typed in the app"), seg("live", "Live, in person"))),
+      h("p", { class: "muted small", style: "margin:10px 0 0" }, s.clueMode === "live"
+        ? "Live: everyone checks their word, the app picks who goes first, then you play out loud. The host reveals the Imposter at the end."
+        : "Typed: players type one clue each in turn, then vote in the app. Good for video calls.")),
 
     h("section", { class: "panel" },
       h("div", { class: "row", style: "justify-content:space-between;margin-bottom:10px" },
@@ -184,24 +186,98 @@ function makeCard() {
 
 let clueInput = null; // kept across re-renders so typing isn't interrupted
 
-function roleBanner() {
+// Secrecy: the secret word (or "you're the Imposter") is never on screen
+// except while you're deliberately looking at it. Every phone's main screen
+// is the same 16 words with nothing highlighted.
+let gateOpen = false;     // this round's word is showing on the cover screen
+let peekTimer = null;
+const PEEK_SECONDS = 3;
+
+function roleContent() {
   const r = view.round;
-  if (r.you.isBlender) {
-    return h("section", { class: "role blender" },
+  return r.you.isImposter
+    ? h("div", { class: "role imposter" },
       h("div", { class: "label" }, "Shh, you're the"),
-      h("div", { class: "big" }, "Blender"),
-      h("div", {}, "You don't know the word. Listen to the clues and blend in."));
-  }
-  const el = h("section", { class: `role knower${hideWord ? " hidden-word" : ""}` },
-    h("div", { class: "label" }, "The secret word is"),
-    h("div", { class: "big" }, r.you.secretWord),
-    h("button", { class: "hide", onclick: () => { hideWord = !hideWord; render(); } }, hideWord ? "Show word" : "Hide word"));
-  return el;
+      h("div", { class: "big" }, "Imposter"),
+      h("div", {}, "You don't know the word. Listen to the clues and blend in."))
+    : h("div", { class: "role knower" },
+      h("div", { class: "label" }, "The secret word is"),
+      h("div", { class: "big" }, r.you.secretWord),
+      h("div", {}, `Topic: ${r.topic}`));
 }
 
+// First thing each round: a cover screen, then the word, then "got it".
+function gate() {
+  const r = view.round;
+  if (!gateOpen) {
+    return h("section", { class: "panel gate" },
+      h("div", { class: "gate-round" }, `Round ${r.number}`),
+      h("h2", {}, "Your secret is ready"),
+      h("p", {}, "Make sure nobody else can see your screen."),
+      h("button", { class: "big", onclick: () => { gateOpen = true; render(); } }, "Show my word"));
+  }
+  return h("div", {},
+    roleContent(),
+    h("button", {
+      class: "big", style: "margin-top:4px",
+      onclick: async () => {
+        gateOpen = false;
+        render();
+        try { await act("ack"); } catch { /* shown */ }
+      },
+    }, "Got it, hide it"));
+}
+
+// "Peek": shows your word for 3 seconds, then hides it again.
+function peekOverlay() {
+  let el = document.getElementById("peek");
+  if (!el) {
+    el = h("div", { id: "peek", role: "dialog", "aria-modal": "true", hidden: true, onclick: closePeek });
+    document.body.append(el);
+  }
+  return el;
+}
+function closePeek() {
+  clearInterval(peekTimer);
+  peekTimer = null;
+  const el = document.getElementById("peek");
+  if (el) {
+    el.hidden = true;
+    el.replaceChildren(); // nothing secret left in the page
+  }
+}
+function peek() {
+  const el = peekOverlay();
+  let left = PEEK_SECONDS;
+  const count = h("div", { class: "countdown" }, `Hiding in ${left}`);
+  el.replaceChildren(roleContent(), count, h("div", { class: "small" }, "Tap anywhere to hide now"));
+  el.hidden = false;
+  clearInterval(peekTimer);
+  peekTimer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) closePeek();
+    else count.textContent = `Hiding in ${left}`;
+  }, 1000);
+}
+function peekBar() {
+  return h("div", { class: "peek-bar" },
+    h("button", { class: "secondary big", onclick: peek }, `👁  Peek at my word (${PEEK_SECONDS} s)`));
+}
+
+// Leaving the app (or locking the phone) hides everything secret at once, so
+// the app-switcher snapshot can't show your word.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && (gateOpen || peekTimer)) {
+    gateOpen = false;
+    closePeek();
+    render();
+  }
+});
+
+// The board: the same 16 words on every phone, nothing highlighted.
 function topicCard({ secret = null, guessed = null, clickable = null } = {}) {
   const r = view.round;
-  return h("section", { class: "panel" },
+  return h("section", { class: "panel board" },
     h("div", { class: "topic" }, h("h2", {}, r.topic), h("span", { class: "muted small" }, `Round ${r.number}`)),
     h("div", { class: "grid" }, r.words.map((w, i) => {
       const long = w.length >= 9 && !w.includes(" ");
@@ -212,18 +288,44 @@ function topicCard({ secret = null, guessed = null, clickable = null } = {}) {
     })));
 }
 
+// ---- live mode ----
+
+function liveStatus() {
+  const r = view.round;
+  if (r.firstPlayerId) {
+    const me = r.firstPlayerId === view.you.id;
+    return h("section", { class: "panel first" },
+      h("div", { class: "label" }, "Who goes first"),
+      h("div", { class: "who-first" }, dot(r.firstPlayerId), me ? "You!" : nameOf(r.firstPlayerId)),
+      h("p", {}, "Then go around the circle: one clue each, out loud. Talk it over, then point at who you think the Imposter is."));
+  }
+  const waiting = r.participants.filter((id) => !r.ackedIds.includes(id));
+  return h("section", { class: "panel" },
+    h("h2", {}, `Checking words… ${r.ackedIds.length} of ${r.participants.length}`),
+    h("p", { class: "muted", style: "margin:0" }, `Waiting on ${waiting.map(nameOf).join(", ")}.`),
+    isHost() ? h("button", { class: "ghost", onclick: () => act("startTalking") }, "Start without them") : null);
+}
+
+function liveHost() {
+  if (!isHost()) return null;
+  return h("section", { class: "panel" },
+    h("h2", {}, "Host"),
+    h("p", { class: "muted small" }, "When everyone has pointed at a suspect (and a caught Imposter has had their guess), reveal the answer."),
+    h("button", { class: "big", onclick: () => confirm("Reveal the Imposter and the word to everyone?") && act("reveal") }, "Reveal the Imposter"));
+}
+
+// ---- typed mode ----
+
 function cluesPanel() {
   const r = view.round;
   const given = new Map(r.clues.map((c) => [c.playerId, c.text]));
-  const spoken = view.settings.clueMode === "spoken";
   return h("section", { class: "panel" },
-    h("h2", {}, spoken ? "Turn order" : "Clues"),
+    h("h2", {}, "Clues"),
     h("div", { class: "clues" }, r.order.map((id) => {
       const now = r.turnPlayerId === id;
-      let right;
-      if (given.has(id)) right = h("span", { class: "text" }, given.get(id) ?? "(skipped)");
-      else if (spoken && !now && r.order.indexOf(id) < r.order.indexOf(r.turnPlayerId ?? "")) right = h("span", { class: "pending" }, "done");
-      else right = h("span", { class: "pending" }, now ? (spoken ? "speaking…" : "thinking…") : "");
+      const right = given.has(id)
+        ? h("span", { class: "text" }, given.get(id) ?? "(skipped)")
+        : h("span", { class: "pending" }, now ? "thinking…" : "");
       return h("div", { class: `clue${now ? " now" : ""}` }, dot(id), h("span", { class: "who" }, nameOf(id) + (id === view.you.id ? " (you)" : "")), right);
     })));
 }
@@ -231,19 +333,12 @@ function cluesPanel() {
 function clueAction() {
   const r = view.round;
   const mine = r.turnPlayerId === view.you.id;
-  const spoken = view.settings.clueMode === "spoken";
-  const skip = isHost() && !mine && !player(r.turnPlayerId)?.connected
-    ? h("button", { class: "ghost", onclick: () => act("skip") }, `Skip ${nameOf(r.turnPlayerId)} (not connected)`)
-    : isHost() && !mine ? h("button", { class: "ghost", onclick: () => confirm(`Skip ${nameOf(r.turnPlayerId)}'s turn?`) && act("skip") }, `Skip ${nameOf(r.turnPlayerId)}`) : null;
-
+  const skip = isHost() && !mine
+    ? h("button", { class: "ghost", onclick: () => confirm(`Skip ${nameOf(r.turnPlayerId)}'s turn?`) && act("skip") }, `Skip ${nameOf(r.turnPlayerId)}`)
+    : null;
   if (!mine) {
     return h("section", { class: "panel" },
       h("p", { style: "margin:0" }, `${nameOf(r.turnPlayerId)} is giving a clue…`), skip);
-  }
-  if (spoken) {
-    return h("section", { class: "panel" },
-      h("h2", {}, "Your turn: say your clue out loud"),
-      h("button", { class: "big", onclick: () => act("done") }, "I've said my clue"));
   }
   if (!clueInput) {
     clueInput = h("input", { type: "text", maxlength: "30", placeholder: "One word (or a short phrase)", autocomplete: "off", enterkeyhint: "send" });
@@ -269,7 +364,7 @@ function votePanel() {
   const others = r.participants.filter((id) => id !== view.you.id);
   const waiting = r.participants.filter((id) => !r.votedIds.includes(id));
   return h("section", { class: "panel" },
-    h("h2", {}, "Who's the Blender?"),
+    h("h2", {}, "Who's the Imposter?"),
     h("p", { class: "muted small" }, r.yourVote ? "You can change your vote until everyone has voted." : "Talk it over, then vote."),
     h("div", { class: "vote-list" }, others.map((id) => h("button", {
       class: r.yourVote === id ? "mine" : "",
@@ -284,47 +379,81 @@ function votePanel() {
 
 function guessPanel() {
   const r = view.round;
-  if (r.you.isBlender) {
+  if (r.you.isImposter) {
     return h("section", { class: "panel" },
       h("h2", {}, "You got caught! One guess:"),
       h("p", { class: "muted small" }, "Pick the secret word. Get it right and you still score."));
   }
   return h("section", { class: "panel outcome" },
-    h("p", { class: "big" }, `Caught! ${nameOf(r.blenderId)} was the Blender.`),
-    h("p", { class: "muted" }, `${nameOf(r.blenderId)} gets one guess at the word…`));
+    h("p", { class: "big" }, `Caught! ${nameOf(r.imposterId)} was the Imposter.`),
+    h("p", { class: "muted" }, `${nameOf(r.imposterId)} gets one guess at the word…`));
 }
+
+// ---- results ----
 
 const OUTCOMES = {
   "tie": (b) => [`It's a tie! ${b} escapes.`, `${b} +2`],
-  "wrong-person": (b, accused) => [`Wrong person! ${accused} wasn't the Blender.`, `${b} blended in: +2`],
+  "wrong-person": (b, accused) => [`Wrong person! ${accused} wasn't the Imposter.`, `${b} blended in: +2`],
+  "escaped": (b) => [`${b} got away with it!`, `${b} +2`],
   "caught-guessed": (b) => [`${b} was caught… but guessed the word!`, `${b} +1`],
-  "caught": (b) => [`Caught! ${b} was the Blender.`, "Everyone else +1"],
+  "caught": (b) => [`Caught! ${b} was the Imposter.`, "Everyone else +1"],
 };
+
+function nextRoundPanel() {
+  return h("section", { class: "panel" },
+    isHost()
+      ? h("div", { class: "row" },
+        h("button", { class: "big", style: "flex:2", onclick: () => act("start") }, "Next round"),
+        h("button", { class: "secondary big", style: "flex:1", onclick: () => act("lobby") }, "Lobby"))
+      : h("p", { class: "muted", style: "margin:0" }, `Waiting for ${nameOf(view.hostId)} to start the next round…`));
+}
+
+function liveScoring() {
+  const r = view.round;
+  const imp = nameOf(r.imposterId);
+  if (r.outcome) return null;
+  if (!isHost()) return h("section", { class: "panel" }, h("p", { class: "muted", style: "margin:0" }, `${nameOf(view.hostId)} can record who won to keep score.`));
+  const choice = (outcome, label) => h("button", { class: "secondary big", onclick: () => act("scoreLive", { outcome }) }, label);
+  return h("section", { class: "panel" },
+    h("h2", {}, "Who won? (optional, for scores)"),
+    h("div", { style: "display:grid;gap:8px" },
+      choice("caught", `Caught ${imp}, and they guessed wrong · everyone else +1`),
+      choice("caught-guessed", `Caught ${imp}, but they guessed the word · ${imp} +1`),
+      choice("escaped", `${imp} got away · ${imp} +2`)));
+}
 
 function reveal() {
   const r = view.round;
-  const [headline, points] = OUTCOMES[r.outcome](nameOf(r.blenderId), nameOf(r.accusedId));
+  const imp = nameOf(r.imposterId);
+  const word = h("strong", { class: "mark" }, r.words[r.secretIndex]);
+  if (r.mode === "live") {
+    const [headline, points] = r.outcome ? OUTCOMES[r.outcome](imp) : [`${imp} was the Imposter!`, null];
+    return [
+      h("section", { class: "panel outcome" },
+        h("p", { class: "big" }, headline),
+        h("p", { class: "muted", style: "margin:0" }, "The word was ", word, points ? `. ${points}.` : ".")),
+      liveScoring(),
+      topicCard({ secret: r.secretIndex }),
+      nextRoundPanel(),
+    ];
+  }
+  const [headline, points] = OUTCOMES[r.outcome](imp, nameOf(r.accusedId));
   const tally = {};
   for (const t of Object.values(r.votes)) tally[t] = (tally[t] || 0) + 1;
   return [
     h("section", { class: "panel outcome" },
       h("p", { class: "big" }, headline),
-      h("p", { class: "muted", style: "margin:0" }, `The word was `, h("strong", { style: "background:var(--yellow);padding:0 4px" }, r.words[r.secretIndex]), `. ${points}.`),
-      r.guessIndex != null && r.guessIndex !== r.secretIndex ? h("p", { class: "muted small" }, `${nameOf(r.blenderId)} guessed "${r.words[r.guessIndex]}".`) : null),
+      h("p", { class: "muted", style: "margin:0" }, "The word was ", word, `. ${points}.`),
+      r.guessIndex != null && r.guessIndex !== r.secretIndex ? h("p", { class: "muted small" }, `${imp} guessed "${r.words[r.guessIndex]}".`) : null),
     topicCard({ secret: r.secretIndex, guessed: r.guessIndex }),
-    view.settings.clueMode === "typed" ? cluesPanel() : null,
+    cluesPanel(),
     h("section", { class: "panel" },
       h("h2", {}, "Votes"),
       h("table", { class: "votes" }, r.participants.map((id) => h("tr", {},
-        h("td", {}, dot(id), " ", nameOf(id), id === r.blenderId ? " (Blender)" : ""),
+        h("td", {}, dot(id), " ", nameOf(id), id === r.imposterId ? " (Imposter)" : ""),
         h("td", {}, `${tally[id] || 0} vote${tally[id] === 1 ? "" : "s"}`),
         h("td", {}, r.votes[id] ? `voted ${nameOf(r.votes[id])}` : "didn't vote"))))),
-    h("section", { class: "panel" },
-      isHost()
-        ? h("div", { class: "row" },
-          h("button", { class: "big", style: "flex:2", onclick: () => act("start") }, "Next round"),
-          h("button", { class: "secondary big", style: "flex:1", onclick: () => act("lobby") }, "Lobby"))
-        : h("p", { class: "muted", style: "margin:0" }, `Waiting for ${nameOf(view.hostId)} to start the next round…`)),
+    nextRoundPanel(),
   ];
 }
 
@@ -335,33 +464,41 @@ function render() {
   renderPlayers();
   const r = view.round;
   let parts;
-  switch (view.phase) {
-    case "lobby":
-      parts = lobby();
-      break;
-    case "clues":
-      parts = [roleBanner(), topicCard({ secret: r.you.isBlender || hideWord ? null : r.words.indexOf(r.you.secretWord) }), clueAction(), cluesPanel()];
-      break;
-    case "vote":
-      parts = [roleBanner(), votePanel(), cluesPanel(), topicCard({ secret: r.you.isBlender || hideWord ? null : r.words.indexOf(r.you.secretWord) })];
-      break;
-    case "guess":
-      parts = [guessPanel(), topicCard(r.you.isBlender ? {
-        clickable: (i, w) => confirm(`Guess "${w}"?`) && act("guess", { index: i }),
-      } : { secret: r.words.indexOf(r.you.secretWord) }), cluesPanel()];
-      break;
-    case "reveal":
-      parts = reveal();
-      break;
+  if (r && view.phase !== "reveal" && view.phase !== "guess" && !r.you.acked) {
+    parts = [gate()];
+  } else {
+    switch (view.phase) {
+      case "lobby":
+        parts = lobby();
+        break;
+      case "live":
+        parts = [liveStatus(), peekBar(), topicCard(), liveHost()];
+        break;
+      case "clues":
+        parts = [clueAction(), peekBar(), topicCard(), cluesPanel()];
+        break;
+      case "vote":
+        parts = [votePanel(), cluesPanel(), peekBar(), topicCard()];
+        break;
+      case "guess":
+        parts = [guessPanel(), topicCard(r.you.isImposter ? {
+          clickable: (i, w) => confirm(`Guess "${w}"?`) && act("guess", { index: i }),
+        } : {}), cluesPanel()];
+        break;
+      case "reveal":
+        parts = reveal();
+        break;
+    }
   }
   if (view.phase !== "clues") clueInput = null;
   $("stage").replaceChildren(...parts.filter(Boolean));
-  document.title = `${{ lobby: "Lobby", clues: "Clues", vote: "Vote!", guess: "Guess", reveal: "Results" }[view.phase]} · Blend In`;
+  document.title = `${{ lobby: "Lobby", live: "Live", clues: "Clues", vote: "Vote!", guess: "Guess", reveal: "Results" }[view.phase]} · Blend In`;
 }
 
 // ---- connection --------------------------------------------------------------------------------
 
 let lastPhase = null;
+let lastRound = null;
 function connect() {
   stream?.close();
   stream = new EventSource(`/api/rooms/${code}/events?token=${encodeURIComponent(token)}`);
@@ -377,8 +514,12 @@ function connect() {
   };
   stream.onmessage = (e) => {
     view = JSON.parse(e.data);
+    if ((view.round?.number ?? null) !== lastRound) {
+      lastRound = view.round?.number ?? null;
+      gateOpen = false;
+      closePeek();
+    }
     if (view.phase !== lastPhase) {
-      if (view.phase === "clues") hideWord = false;
       if (lastPhase && navigator.vibrate) navigator.vibrate(60);
       lastPhase = view.phase;
       window.scrollTo({ top: 0 });
