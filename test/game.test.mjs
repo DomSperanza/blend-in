@@ -327,3 +327,27 @@ test("every built-in card has 16 distinct words", () => {
     assert.equal(new Set(c.words.map((w) => w.toLowerCase())).size, 16, key);
   }
 });
+
+test("the host can end a round early from any phase; nobody scores, others can't", () => {
+  for (const clueMode of ["typed", "live"]) {
+    const { room, host, players, act } = setup();
+    act(host, { type: "settings", clueMode });
+    act(host, { type: "start" });
+    assert.throws(() => act(players[1], { type: "lobby" }), /Only the host/);
+    if (clueMode === "typed") {
+      for (const p of players) act(p, { type: "ack" });
+      playClues(room, players, act);
+      assert.equal(room.round.phase, "vote");
+    } else {
+      for (const p of players) act(p, { type: "ack" });
+      assert.equal(viewFor(room, host.id, { isConnected: allOnline }).round.firstPlayerId, room.round.order[0]);
+    }
+    act(host, { type: "lobby" });
+    assert.equal(room.round, null);
+    assert.equal(viewFor(room, players[1].id, { isConnected: allOnline }).phase, "lobby");
+    assert.deepEqual(room.players.map((p) => p.score), [0, 0, 0, 0]);
+    assert.equal(room.roundsPlayed, 0);
+    act(host, { type: "start" });
+    assert.equal(room.round.number > 0, true);
+  }
+});

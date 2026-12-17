@@ -314,6 +314,19 @@ function liveHost() {
     h("button", { class: "big", onclick: () => confirm("Reveal the Imposter and the word to everyone?") && act("reveal") }, "Reveal the Imposter"));
 }
 
+// Host can stop a round at any point (a test game, someone had to leave...).
+// Everyone goes back to the lobby; nobody scores and nothing is revealed.
+function endRoundPanel() {
+  if (!isHost()) return null;
+  return h("section", { class: "panel end-round" },
+    h("p", { class: "muted small" }, "Need to stop? This ends the round for everyone. Nobody scores."),
+    h("button", {
+      class: "secondary",
+      onclick: () => confirm("End this round for everyone? Nobody scores, and everyone goes back to the lobby.")
+        && act("lobby").catch(() => {}),
+    }, "End round"));
+}
+
 // ---- typed mode ----
 
 function cluesPanel() {
@@ -490,6 +503,7 @@ function render() {
         break;
     }
   }
+  if (r && view.phase !== "reveal") parts.push(endRoundPanel());
   if (view.phase !== "clues") clueInput = null;
   $("stage").replaceChildren(...parts.filter(Boolean));
   document.title = `${{ lobby: "Lobby", live: "Live", clues: "Clues", vote: "Vote!", guess: "Guess", reveal: "Results" }[view.phase]} · Blend In`;
@@ -520,6 +534,9 @@ function connect() {
       closePeek();
     }
     if (view.phase !== lastPhase) {
+      if (lastPhase && lastPhase !== "reveal" && lastPhase !== "lobby" && view.phase === "lobby") {
+        toast(isHost() ? "Round ended. Back in the lobby." : `${nameOf(view.hostId)} ended the round.`, 3500);
+      }
       if (lastPhase && navigator.vibrate) navigator.vibrate(60);
       lastPhase = view.phase;
       window.scrollTo({ top: 0 });
